@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../utils/supabase/client";
 import { CATEGORIES_CYBER, labelCategorie } from "../categories";
 
@@ -9,6 +9,9 @@ export function Header() {
   const isAdmin = location.pathname.startsWith("/admin");
   const [categories, setCategories] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isHome = location.pathname === "/";
+  const categorieActive = new URLSearchParams(location.search).get("categorie");
 
   useEffect(() => {
     async function fetchCategories() {
@@ -32,31 +35,25 @@ export function Header() {
     setSearch(params.get("q") || "");
   }, [location.search]);
 
-  function handleCategoryClick(cat: string) {
-    setSearch("");
-    navigate(`/?categorie=${encodeURIComponent(cat)}`);
-  }
-
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (debounce.current) clearTimeout(debounce.current);
     const q = search.trim();
-    if (q) {
-      navigate(`/?q=${encodeURIComponent(q)}`);
-    } else {
-      navigate("/");
-    }
+    navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
   }
 
+  // Recherche en direct, avec un délai pour ne pas ajouter une entrée d'historique à chaque lettre.
   function handleSearchChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
     setSearch(val);
-    // Recherche en temps réel : met à jour l'URL à chaque frappe
-    if (val.trim()) {
-      navigate(`/?q=${encodeURIComponent(val.trim())}`, { replace: true });
-    } else {
-      navigate("/", { replace: true });
-    }
+    if (debounce.current) clearTimeout(debounce.current);
+    debounce.current = setTimeout(() => {
+      const q = val.trim();
+      navigate(q ? `/?q=${encodeURIComponent(q)}` : "/", { replace: true });
+    }, 300);
   }
+
+  useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current); }, []);
 
   return (
     <header className="bg-card border-b border-border">
@@ -76,12 +73,15 @@ export function Header() {
 
         <div className="py-5 text-center border-b border-border">
           <Link to="/" className="inline-block" onClick={() => setSearch("")}>
-            <h1
+            {/* Un seul <h1> par page : celui du logo n'existe que sur l'accueil. */}
+            <p
+              role={isHome ? "heading" : undefined}
+              aria-level={isHome ? 1 : undefined}
               className="text-4xl sm:text-5xl font-bold tracking-tight text-foreground"
               style={{ fontFamily: "var(--font-display)" }}
             >
               Le Fil du Lord
-            </h1>
+            </p>
             <p
               className="text-xs tracking-[0.2em] uppercase text-muted-foreground mt-1"
               style={{ fontFamily: "var(--font-body)" }}
@@ -94,12 +94,14 @@ export function Header() {
         {/* Barre de recherche */}
         <div className="py-3 border-b border-border">
           <form onSubmit={handleSearchSubmit} className="relative">
+            <label htmlFor="recherche" className="sr-only">Rechercher un article</label>
             <input
-              type="text"
+              id="recherche"
+              type="search"
               value={search}
               onChange={handleSearchChange}
               placeholder="Rechercher un article, un mot clé…"
-              className="w-full bg-background border border-border rounded-md px-4 py-2 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent transition-colors"
+              className="w-full bg-background border border-border rounded-md px-4 py-2 pr-10 text-sm [&::-webkit-search-cancel-button]:hidden text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent transition-colors"
               style={{ fontFamily: "var(--font-body)" }}
             />
             {search ? (
@@ -112,7 +114,7 @@ export function Header() {
                 ✕
               </button>
             ) : (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm pointer-events-none">
+              <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm pointer-events-none">
                 🔍
               </span>
             )}
@@ -120,23 +122,27 @@ export function Header() {
         </div>
 
         {/* Navigation par catégorie */}
-        <nav className="flex items-center gap-6 py-2 overflow-x-auto">
-          <button
-            onClick={() => { setSearch(""); navigate("/"); }}
-            className="text-xs font-medium text-muted-foreground hover:text-accent transition-colors whitespace-nowrap"
+        <nav aria-label="Rubriques" className="flex items-center gap-6 py-2 overflow-x-auto">
+          <Link
+            to="/"
+            onClick={() => setSearch("")}
+            aria-current={isHome && !categorieActive ? "page" : undefined}
+            className="text-xs font-medium text-muted-foreground hover:text-accent transition-colors whitespace-nowrap aria-[current=page]:text-foreground"
             style={{ fontFamily: "var(--font-body)" }}
           >
             Tout
-          </button>
+          </Link>
           {categories.map((cat) => (
-            <button
+            <Link
               key={cat}
-              onClick={() => handleCategoryClick(cat)}
-              className="text-xs font-medium text-muted-foreground hover:text-accent transition-colors whitespace-nowrap"
+              to={`/?categorie=${encodeURIComponent(cat)}`}
+              onClick={() => setSearch("")}
+              aria-current={categorieActive === cat ? "page" : undefined}
+              className="text-xs font-medium text-muted-foreground hover:text-accent transition-colors whitespace-nowrap aria-[current=page]:text-foreground"
               style={{ fontFamily: "var(--font-body)" }}
             >
               {labelCategorie(cat)}
-            </button>
+            </Link>
           ))}
         </nav>
       </div>

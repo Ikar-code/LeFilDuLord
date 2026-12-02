@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { supabase } from "../../../utils/supabase/client";
 import { labelCategorie } from "../categories";
 import { PageWithRails } from "./SideRails";
+import { useSeo } from "../lib/seo";
 
 interface Article {
   id: string;
@@ -54,52 +55,90 @@ function getResume(contenu: string) {
   return clean.length > 180 ? clean.slice(0, 180) + "…" : clean;
 }
 
+const PAGE_SIZE = 12;
+const COLONNES = "id,titre,contenu,date_publication,statut,score,categorie,image_url";
+
 export function HomePage() {
   const [searchParams] = useSearchParams();
   const categorieFiltre = searchParams.get("categorie");
-  const recherche = searchParams.get("q")?.toLowerCase().trim() || "";
+  const recherche = searchParams.get("q")?.trim() || "";
 
-  const [articles, setArticles] = useState<Article[]>([]);
+  const [articlesFiltres, setArticles] = useState<Article[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useSeo({
+    title: categorieFiltre ? labelCategorie(categorieFiltre) : "Le Fil du Lord",
+    description: categorieFiltre
+      ? `Les dernières actualités cybersécurité dans la rubrique « ${labelCategorie(categorieFiltre)} », vérifiées et rédigées par IA.`
+      : undefined,
+    path: categorieFiltre ? `/?categorie=${encodeURIComponent(categorieFiltre)}` : "/",
+    noindex: !!recherche,
+  });
+
+  // Une page d'articles à partir de l'index `from`. La recherche et le filtre se font côté base.
+  const chargerPage = useCallback(
+    async (from: number) => {
+      let query = supabase
+        .from("articles")
+        .select(COLONNES, { count: "exact" })
+        .eq("statut", "published")
+        .order("date_publication", { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (categorieFiltre) query = query.eq("categorie", categorieFiltre);
+      if (recherche) {
+        // Retire les caractères qui ont un sens dans la syntaxe des filtres PostgREST.
+        const motif = recherche.replace(/[,()%*\\:]/g, " ").replace(/\s+/g, " ").trim();
+        if (motif) query = query.or(`titre.ilike.%${motif}%,contenu.ilike.%${motif}%,categorie.ilike.%${motif}%`);
+      }
+
+      const { data, error, count } = await query;
+      if (error) throw new Error(error.message);
+      return { data: (data || []) as Article[], count: count ?? 0 };
+    },
+    [categorieFiltre, recherche]
+  );
+
   useEffect(() => {
-    async function load() {
-      try {
-        setLoading(true);
-        let query = supabase
-          .from("articles")
-          .select("*")
-          .eq("statut", "published")
-          .order("date_publication", { ascending: false });
-
-        if (categorieFiltre) {
-          query = query.eq("categorie", categorieFiltre);
-        }
-
-        const { data, error } = await query;
-        if (error) throw new Error(error.message);
-        setArticles(data || []);
-      } catch (e: any) {
+    let annule = false;
+    setError(null);
+    setLoading(true);
+    chargerPage(0)
+      .then(({ data, count }) => {
+        if (annule) return;
+        setArticles(data);
+        setTotal(count);
+      })
+      .catch((e: any) => {
+        if (annule) return;
         console.error("Error loading articles:", e);
         setError(e.message);
-      } finally {
-        setLoading(false);
-      }
+      })
+      .finally(() => {
+        if (!annule) setLoading(false);
+      });
+    return () => {
+      annule = true;
+    };
+  }, [chargerPage]);
+
+  async function voirPlus() {
+    setLoadingMore(true);
+    try {
+      const { data, count } = await chargerPage(articlesFiltres.length);
+      setArticles((prev) => [...prev, ...data.filter((a) => !prev.some((p) => p.id === a.id))]);
+      setTotal(count);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoadingMore(false);
     }
-    load();
-  }, [categorieFiltre]);
+  }
 
-  const articlesFiltres = recherche
-    ? articles.filter(
-        (a) =>
-          a.titre.toLowerCase().includes(recherche) ||
-          a.contenu.toLowerCase().includes(recherche) ||
-          (a.categorie?.toLowerCase().includes(recherche) ?? false)
-      )
-    : articles;
-
-  if (loading) {
+  if (loading && articlesFiltres.length === 0) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 text-center">
         <div className="inline-flex flex-col items-center gap-3">
@@ -112,7 +151,7 @@ export function HomePage() {
     );
   }
 
-  if (error) {
+  if (error && articlesFiltres.length === 0) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 text-center">
         <p className="text-accent text-sm" style={{ fontFamily: "var(--font-body)" }}>
@@ -131,8 +170,8 @@ export function HomePage() {
         <div className="mb-6">
           <span className="text-xs text-muted-foreground" style={{ fontFamily: "var(--font-body)" }}>
             {recherche
-              ? `${articlesFiltres.length} résultat${articlesFiltres.length !== 1 ? "s" : ""} pour « ${recherche} »`
-              : `Articles dans la catégorie « ${categorieFiltre} »`}
+              ? `${total} résultat${total !== 1 ? "s" : ""} pour « ${recherche} »`
+              : `Articles dans la catégorie « ${labelCategorie(categorieFiltre)} »`}
           </span>
         </div>
       )}
@@ -184,6 +223,8 @@ export function HomePage() {
                     alt={featured.titre}
                     className="w-full h-full object-cover"
                     loading="eager"
+                    fetchPriority="high"
+                    decoding="async"
                   />
                   <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/60 to-transparent">
                     <span className="text-white/90 text-xs leading-snug" style={{ fontFamily: "var(--font-body)" }}>
@@ -219,6 +260,20 @@ export function HomePage() {
         ))}
       </div>
 
+      {articlesFiltres.length < total && (
+        <div className="text-center mt-8">
+          <button
+            type="button"
+            onClick={voirPlus}
+            disabled={loadingMore}
+            className="text-sm font-medium border border-border rounded-sm px-5 py-2 hover:bg-secondary transition-colors disabled:opacity-60"
+            style={{ fontFamily: "var(--font-body)" }}
+          >
+            {loadingMore ? "Chargement…" : "Voir plus d'articles"}
+          </button>
+        </div>
+      )}
+
       {articlesFiltres.length === 0 && (
         <div className="text-center py-20">
           <p className="text-muted-foreground text-sm" style={{ fontFamily: "var(--font-body)" }}>
@@ -245,6 +300,7 @@ function ArticleCard({ article }: { article: Article }) {
             alt={article.titre}
             className="w-full h-full object-cover"
             loading="lazy"
+            decoding="async"
           />
         </Link>
       )}

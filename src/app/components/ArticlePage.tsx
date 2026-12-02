@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { supabase } from "../../utils/supabase/client";
 import { labelCategorie } from "../categories";
 import { PageWithRails } from "./SideRails";
+import { SITE_URL, SITE_NAME, extrait, useSeo } from "../lib/seo";
 
 interface Article {
   id: string;
@@ -62,10 +63,13 @@ export function ArticlePage() {
   useEffect(() => {
     async function load() {
       try {
+        setLoading(true);
+        setError(null);
         const { data, error } = await supabase
           .from("articles")
           .select("*")
           .eq("id", id)
+          .eq("statut", "published")
           .single();
 
         if (error) throw new Error(error.message);
@@ -79,6 +83,30 @@ export function ArticlePage() {
     }
     load();
   }, [id]);
+
+  useSeo({
+    title: article?.titre ?? "Article",
+    description: article ? extrait(article.contenu) : undefined,
+    path: `/article/${id}`,
+    image: article?.image_url ?? null,
+    type: "article",
+    noindex: !article,
+    jsonLd: article
+      ? {
+          "@context": "https://schema.org",
+          "@type": "NewsArticle",
+          headline: article.titre,
+          description: extrait(article.contenu),
+          datePublished: article.date_publication,
+          dateModified: article.date_publication,
+          image: article.image_url ? [article.image_url] : undefined,
+          inLanguage: "fr",
+          mainEntityOfPage: `${SITE_URL}/article/${article.id}`,
+          author: { "@type": "Organization", name: SITE_NAME },
+          publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+        }
+      : null,
+  });
 
   if (loading) {
     return (

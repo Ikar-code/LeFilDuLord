@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router";
 import { supabase } from "../../utils/supabase/client";
+import { useSeo } from "../lib/seo";
 
 interface Article {
   id: string;
@@ -94,18 +95,19 @@ function ScorePill({ score }: { score: number }) {
   );
 }
 
-function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
+function AdminLogin() {
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (password === import.meta.env.VITE_ADMIN_PASSWORD) {
-      sessionStorage.setItem("admin_auth", "true");
-      onSuccess();
-    } else {
-      setError(true);
-    }
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) setError("Identifiants incorrects");
+    setBusy(false);
   }
 
   return (
@@ -114,26 +116,41 @@ function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
         Accès administrateur
       </h1>
       <form onSubmit={handleSubmit} className="space-y-3">
+        <label htmlFor="admin-email" className="sr-only">Adresse e-mail</label>
         <input
-          type="password"
-          value={password}
-          onChange={(e) => { setPassword(e.target.value); setError(false); }}
-          placeholder="Mot de passe"
+          id="admin-email"
+          type="email"
+          value={email}
+          onChange={(e) => { setEmail(e.target.value); setError(null); }}
+          placeholder="Adresse e-mail"
+          autoComplete="username"
           className="w-full border border-border rounded-sm px-3 py-2 text-sm bg-card text-foreground"
           style={{ fontFamily: "var(--font-body)" }}
           autoFocus
         />
+        <label htmlFor="admin-password" className="sr-only">Mot de passe</label>
+        <input
+          id="admin-password"
+          type="password"
+          value={password}
+          onChange={(e) => { setPassword(e.target.value); setError(null); }}
+          placeholder="Mot de passe"
+          autoComplete="current-password"
+          className="w-full border border-border rounded-sm px-3 py-2 text-sm bg-card text-foreground"
+          style={{ fontFamily: "var(--font-body)" }}
+        />
         {error && (
-          <p className="text-xs text-red-600" style={{ fontFamily: "var(--font-body)" }}>
-            Mot de passe incorrect
+          <p role="alert" className="text-xs text-red-600" style={{ fontFamily: "var(--font-body)" }}>
+            {error}
           </p>
         )}
         <button
           type="submit"
-          className="w-full bg-foreground text-primary-foreground rounded-sm px-3 py-2 text-sm font-medium"
+          disabled={busy}
+          className="w-full bg-foreground text-primary-foreground rounded-sm px-3 py-2 text-sm font-medium disabled:opacity-60"
           style={{ fontFamily: "var(--font-body)" }}
         >
-          Se connecter
+          {busy ? "Connexion…" : "Se connecter"}
         </button>
       </form>
     </main>
@@ -144,9 +161,21 @@ type Tab = "articles" | "sujets" | "journaux";
 type SortField = "date" | "score" | "statut";
 
 export function AdminDashboard() {
-  const [authed, setAuthed] = useState(
-    sessionStorage.getItem("admin_auth") === "true"
-  );
+  useSeo({ title: "Administration", noindex: true });
+
+  // Authentification Supabase Auth : la session est vérifiée par Supabase (et par les règles RLS), pas par le navigateur.
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setAuthed(!!data.session);
+      setChecking(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthed(!!session);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
   const [articles, setArticles] = useState<Article[]>([]);
   const [sujets, setSujets] = useState<Sujet[]>([]);
   const [journaux, setJournaux] = useState<Journal[]>([]);
@@ -238,8 +267,10 @@ export function AdminDashboard() {
     { id: "journaux", label: "Journaux", count: journaux.length },
   ];
 
+  if (checking) return null;
+
   if (!authed) {
-    return <AdminLogin onSuccess={() => setAuthed(true)} />;
+    return <AdminLogin />;
   }
 
   return (
@@ -253,13 +284,23 @@ export function AdminDashboard() {
             Supervision du pipeline de publication · Le Fil du Lord
           </p>
         </div>
-        <Link
-          to="/"
-          className="text-xs border border-border px-3 py-1.5 rounded-sm hover:bg-secondary transition-colors"
-          style={{ fontFamily: "var(--font-body)" }}
-        >
-          ← Site public
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => supabase.auth.signOut()}
+            className="text-xs border border-border px-3 py-1.5 rounded-sm hover:bg-secondary transition-colors"
+            style={{ fontFamily: "var(--font-body)" }}
+          >
+            Se déconnecter
+          </button>
+          <Link
+            to="/"
+            className="text-xs border border-border px-3 py-1.5 rounded-sm hover:bg-secondary transition-colors"
+            style={{ fontFamily: "var(--font-body)" }}
+          >
+            ← Site public
+          </Link>
+        </div>
       </div>
 
       {/* Stats */}

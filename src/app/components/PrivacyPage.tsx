@@ -1,6 +1,8 @@
 import { Link } from "react-router";
+import { useSeo } from "../lib/seo";
 
 export function PrivacyPage() {
+  useSeo({ title: "Politique de confidentialité", path: "/politique-de-confidentialite" });
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
       <h1
