@@ -1,0 +1,2 @@
+/* Les polices (Playfair Display, Inter) sont chargées depuis index.html avec <link rel="preconnect">,
+   ce qui évite le blocage du rendu causé par un @import dans le CSS. */
