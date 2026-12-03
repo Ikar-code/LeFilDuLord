@@ -80,7 +80,11 @@ Article :
 Titre :
 ${article.titre}
 
-Contenu (${nbMots} mots, longueur déjà contrôlée automatiquement) :
+Chapeau (affiché seul sur la page d'accueil) :
+${article.chapeau || '(absent)'}
+
+Contenu (${nbMots} mots, longueur déjà contrôlée automatiquement ; les lignes commençant par "## " sont des
+intertitres et celles commençant par "- " des puces : c'est la mise en forme voulue) :
 ${article.contenu}
 
 
@@ -185,9 +189,23 @@ L'article doit :
 - être accessible à un public jeune et curieux
 
 
+6. Forme et lisibilité
+
+L'article doit :
+
+- avoir un chapeau complet de 2 phrases, qui se comprend seul et n'est pas une simple copie du titre
+- être découpé par 3 ou 4 intertitres courts et informatifs
+- avoir un titre que le texte permet de prouver (pas d'angle « IA », d'ampleur ou de gravité absents du dossier)
+- éviter les formules creuses (« ampleur considérable », « enjeu majeur », « il est crucial de »)
+- proposer des conseils de protection concrets, sans les présenter comme des mesures officielles
+
+
 Pénalités :
 
 - Contradiction avec les faits validés : -6 points
+- Titre ou chapeau qui promet plus que le dossier (angle, chiffre ou gravité non justifiés) : -3 points
+- Chapeau absent, tronqué ou copie du titre : -1 point
+- Aucun intertitre, ou texte en bloc difficile à lire : -1 point
 - Informations spécifiques inventées absentes du dossier : -5 points
 - Détails opérationnels exploitables pour une attaque : -5 points
 - Attribution d'attaque ou chiffres non sourcés présentés comme faits : -3 points
@@ -197,6 +215,11 @@ Pénalités :
 - Ton promotionnel, alarmiste ou subjectif : -2 points
 - Manque de contexte : -2 points
 
+
+Calibrage : sois exigeant. Un 10/10 est exceptionnel et doit rester rare ; un article correct mais
+sans relief vaut 7 ou 8. Avant de donner 9 ou plus, retrouve dans le dossier CHAQUE chiffre, date et nom
+propre cité par l'article, et vérifie que le titre est entièrement justifié. Un seul élément introuvable
+dans le dossier interdit un score supérieur à 8.
 
 Score :
 

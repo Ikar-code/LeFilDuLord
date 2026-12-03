@@ -5,7 +5,7 @@ export default async function handler(req, res) {
     const supabase = getSupabase();
     const { data, error } = await supabase
       .from('articles')
-      .select('id,titre,contenu,categorie,date_publication,image_url')
+      .select('*') // fonctionne que la colonne `chapeau` existe déjà ou non
       .eq('statut', 'published')
       .order('date_publication', { ascending: false })
       .limit(50);
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
         `      <guid isPermaLink="true">${lien}</guid>`,
         `      <pubDate>${date}</pubDate>`,
         a.categorie ? `      <category>${esc(a.categorie)}</category>` : '',
-        `      <description>${esc(extrait(a.contenu))}</description>`,
+        `      <description>${esc(a.chapeau || extrait(a.contenu))}</description>`,
         a.image_url ? `      <enclosure url="${esc(a.image_url)}" type="image/jpeg" length="0" />` : '',
         '    </item>',
       ].filter(Boolean).join('\n');

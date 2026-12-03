@@ -11,7 +11,7 @@ function Footer() {
     <footer className="border-t border-border mt-12 py-8 bg-card">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground" style={{ fontFamily: "var(--font-body)" }}>
-          © 2026 Le Fil du Lord · Groupe Fairy Lord
+          © 2026 Le Fil du Lord · Groupe Fairy Lord · Contenu rédigé par IA à partir de sources publiques
         </p>
         <div className="flex items-center gap-4">
           <Link
@@ -35,9 +35,6 @@ function Footer() {
           >
             Politique de confidentialité
           </Link>
-          <p className="text-xs text-muted-foreground" style={{ fontFamily: "var(--font-body)" }}>
-            Contenu généré automatiquement par IA · Nouveaux articles publiés régulièrement
-          </p>
         </div>
       </div>
     </footer>

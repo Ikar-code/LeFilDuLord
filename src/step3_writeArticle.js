@@ -13,8 +13,13 @@ const SUJETS_MAX = 2;             // on ne change de sujet qu'au 2e échec sur l
 const SEUIL = 7;
 const TEXTE_SOURCE_MAX_PROMPT = 4000;
 
+// Compte les mots du texte lu par le lecteur : les marqueurs "## " et "- " ne comptent pas.
 export function compterMots(texte) {
-  return (texte || '').trim().split(/\s+/).filter(Boolean).length;
+  return (texte || '')
+    .replace(/^\s*(##+|-)\s+/gm, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
 }
 
 function nomDeDomaine(url) {
@@ -100,6 +105,12 @@ LIGNE ÉDITORIALE CYBERSÉCURITÉ :
   du dossier s'ils n'en viennent pas.
 
 STYLE : professionnel, neutre, informatif, accessible, pas de marketing, pas d'opinion.
+- Phrases courtes à moyennes (25 mots maximum en général), voix active, un fait par phrase.
+- Précis plutôt que vague : écris ce qui s'est passé concrètement. Bannis les formules creuses
+  comme « une ampleur considérable », « un enjeu majeur », « il est crucial de », « dans un monde de plus en plus connecté ».
+- Un chiffre n'apparaît que s'il figure dans le dossier, avec son attribution (« selon … »).
+- Ne glisse pas d'angle IA, d'ampleur ou de gravité dans le titre si le dossier ne le dit pas : le titre
+  doit pouvoir être prouvé par le texte.
 
 Le lecteur doit comprendre : ce qui s'est passé, quand, qui est concerné, pourquoi c'est important,
 quel impact cela peut avoir, et ce qu'il peut faire.
@@ -130,15 +141,27 @@ contexte soit clairement général et non spécifique à l'événement. Ne lui a
 citations ou conséquences précises qui ne viennent pas du dossier.
 
 STRUCTURE :
-1. TITRE : un titre clair et journalistique.
-2. ANGLE : une phrase expliquant pourquoi le sujet mérite un article.
-3. CONTENU : introduction (Qui ? Quoi ? Quand ?), développement (contexte, acteurs, détails vérifiés, impact,
-   comment se protéger), conclusion (résumer sans inventer).
-Sépare les paragraphes par une ligne vide (\\n\\n dans la chaîne JSON). Pas de Markdown, pas de titres intermédiaires.
+1. TITRE : un titre clair et journalistique, 100 caractères maximum, sans point final.
+2. CHAPEAU : 2 phrases complètes, entre 180 et 280 caractères, qui résument l'essentiel (qui, quoi,
+   pourquoi c'est important). Le chapeau est affiché seul sur la page d'accueil : il doit se comprendre
+   sans le reste, ne jamais finir par des points de suspension, et ne pas répéter mot pour mot le titre
+   ni la première phrase de l'article.
+3. ANGLE : une phrase expliquant pourquoi le sujet mérite un article (usage interne, non publié).
+4. CONTENU : introduction (Qui ? Quoi ? Quand ?), développement (contexte, acteurs, détails vérifiés, impact),
+   puis une section « Que faire ? » et une conclusion.
+
+MISE EN FORME DU CONTENU (texte brut, avec ces seuls marqueurs) :
+- Sépare les paragraphes par une ligne vide (\\n\\n dans la chaîne JSON).
+- Utilise 3 ou 4 intertitres, chacun sur sa propre ligne, précédé de "## " (ex : "## Ce qui s'est passé").
+  Un intertitre est court (6 mots maximum), informatif, et ne se termine pas par un point.
+  Le premier bloc (l'introduction) n'a pas d'intertitre.
+- Dans la section de protection (intertitre « Que faire ? » ou équivalent), tu peux écrire 3 à 5 conseils
+  sous forme de lignes commençant par "- ", une idée par ligne, chaque ligne étant une phrase complète.
+- Aucun autre Markdown : pas de gras, pas d'italique, pas de lien, pas de tableau, pas de numérotation.
 
 FORMAT OBLIGATOIRE :
 Réponds uniquement en JSON valide.
-{ "titre": "...", "angle": "...", "contenu": "..." }
+{ "titre": "...", "chapeau": "...", "angle": "...", "contenu": "..." }
 `;
 
   const article = await callGroqJson(prompt, 'writeArticle');
@@ -149,9 +172,20 @@ Réponds uniquement en JSON valide.
   }
   return {
     titre: article.titre.trim(),
+    chapeau: nettoyerChapeau(article.chapeau),
     angle: typeof article.angle === 'string' ? article.angle.trim() : '',
     contenu: article.contenu.trim()
   };
+}
+
+// Un chapeau exploitable : texte brut, complet (finit par une ponctuation), ni trop court ni trop long.
+// Sinon on renvoie '' et le site retombe sur un extrait propre du début de l'article.
+export function nettoyerChapeau(brut) {
+  if (typeof brut !== 'string') return '';
+  const texte = brut.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim();
+  if (texte.length < 80 || texte.length > 400) return '';
+  if (/(\.\.\.|…)$/.test(texte)) return '';
+  return /[.!?»)]$/.test(texte) ? texte : texte + '.';
 }
 
 function formaterRetourScoreur(evaluation) {

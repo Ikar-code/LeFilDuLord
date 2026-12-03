@@ -20,6 +20,11 @@ export function esc(valeur) {
 }
 
 export function extrait(contenu, max = 280) {
-  const propre = String(contenu ?? '').replace(/\s+/g, ' ').trim();
+  // Retire les intertitres ("## ...") et les marqueurs de puces avant de couper.
+  const propre = String(contenu ?? '')
+    .replace(/^\s*#{2,}\s+.*$/gm, ' ')
+    .replace(/^\s*[-•*]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return propre.length > max ? propre.slice(0, max - 1).trimEnd() + '…' : propre;
 }

@@ -39,11 +39,12 @@ export function AboutPage() {
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold mb-2">Le score qualité</h2>
+          <h2 className="text-lg font-semibold mb-2">Le contrôle qualité</h2>
           <p>
-            Le score affiché sur chaque article est une évaluation automatique réalisée par une IA (structure, cohérence,
-            fiabilité apparente, respect de la ligne éditoriale). Ce n'est pas une garantie d'exactitude : il ne remplace
-            pas la lecture des sources.
+            Chaque article est noté en interne par une IA (fidélité au dossier vérifié, structure, clarté, respect de la
+            ligne éditoriale), et n'est publié qu'au-dessus d'un seuil. Cette note n'est pas affichée : elle est calculée
+            par une IA et ne garantit pas l'exactitude. Seules les sources, listées sous chaque article, permettent de
+            vérifier. En cas d'erreur, fiez-vous à elles.
           </p>
         </section>
 

@@ -39,12 +39,22 @@ export async function publishArticle(article, evaluation, sujet, { rejete = fals
     image_url: imageUrl
   };
 
-  let { error } = await supabase.from('articles').insert({ ...ligne, sources });
+  // On tente l'insertion complète ; si une colonne récente n'existe pas encore (migration SQL non
+  // exécutée), on retire ce champ et on réessaie, pour ne jamais perdre l'article.
+  const colonnesFacultatives = [
+    { nom: 'chapeau', migration: '2026-12-03_chapeau.sql' },
+    { nom: 'sources', migration: '2026-11-24_pipeline_v2.sql' }
+  ];
+  let payload = { ...ligne, chapeau: article.chapeau || null, sources };
+  let { error } = await supabase.from('articles').insert(payload);
 
-  // Colonne `sources` pas encore créée (migration SQL non exécutée) : on publie sans.
-  if (error && /column|schema cache|PGRST204/i.test(error.message)) {
-    await log('publishArticle', 'Colonne articles.sources absente : exécute supabase/migrations/2026-11-24_pipeline_v2.sql. Publication sans sources.', 'warning');
-    ({ error } = await supabase.from('articles').insert(ligne));
+  for (const col of colonnesFacultatives) {
+    if (!error || !/column|schema cache|PGRST204/i.test(error.message)) break;
+    if (!(col.nom in payload) || !new RegExp(col.nom, 'i').test(error.message)) continue;
+    await log('publishArticle', `Colonne articles.${col.nom} absente : exécute supabase/migrations/${col.migration}. Publication sans ce champ.`, 'warning');
+    const { [col.nom]: _retire, ...reste } = payload;
+    payload = reste;
+    ({ error } = await supabase.from('articles').insert(payload));
   }
 
   if (error) {
