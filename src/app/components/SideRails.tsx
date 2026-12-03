@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { supabase } from "../../../utils/supabase/client";
 import { CATEGORIES_CYBER } from "../categories";
+import { formatCourt } from "../lib/texte";
 
 // Bandes latérales (écrans >= 1536px) : remplacent les anciens emplacements publicitaires.
 // Masquées en dessous, la mise en page mobile / tablette / laptop ne change pas.
@@ -13,7 +14,6 @@ interface RailArticle {
   titre: string;
   categorie?: string | null;
   date_publication: string;
-  score?: number | null;
 }
 
 const CATEGORIES_MENACES = ["vulnerabilites", "cyberattaques", "ransomware-malwares", "fuites-donnees", "arnaques-phishing"];
@@ -36,8 +36,8 @@ function conseilDuJour() {
   return CONSEILS[jour % CONSEILS.length];
 }
 
-function formatCourt(iso: string) {
-  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(new Date(iso));
+function menacesRecentes(articles: RailArticle[]) {
+  return articles.filter((a) => a.categorie && CATEGORIES_MENACES.includes(a.categorie)).slice(0, 4);
 }
 
 // Une seule requête partagée entre toutes les pages (évite de recharger à chaque navigation).
@@ -52,7 +52,7 @@ function chargerRail(): Promise<RailData> {
     cache = Promise.resolve(
       supabase
         .from("articles")
-        .select("id,titre,categorie,date_publication,score", { count: "exact" })
+        .select("id,titre,categorie,date_publication", { count: "exact" })
         .eq("statut", "published")
         .order("date_publication", { ascending: false })
         .limit(200)
@@ -85,10 +85,10 @@ function useRailArticles(): RailData {
   return data;
 }
 
-function ListeArticles({ articles, vide, score }: { articles: RailArticle[]; vide: string; score?: boolean }) {
+function ListeArticles({ articles, vide }: { articles: RailArticle[]; vide: string }) {
   if (articles.length === 0) {
     return (
-      <p className="text-xs text-muted-foreground" style={{ fontFamily: "var(--font-body)" }}>
+      <p className="text-sm text-muted-foreground" style={{ fontFamily: "var(--font-body)" }}>
         {vide}
       </p>
     );
@@ -104,10 +104,9 @@ function ListeArticles({ articles, vide, score }: { articles: RailArticle[]; vid
             >
               {a.titre}
             </span>
-            <span className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5" style={{ fontFamily: "var(--font-body)" }}>
-              <time>{formatCourt(a.date_publication)}</time>
-              {score && typeof a.score === "number" && <span className="tabular-nums">· {a.score.toFixed(1)}/10</span>}
-            </span>
+            <time className="block text-xs text-muted-foreground mt-0.5" style={{ fontFamily: "var(--font-body)" }}>
+              {formatCourt(a.date_publication)}
+            </time>
           </Link>
         </li>
       ))}
@@ -119,7 +118,7 @@ function RailCard({ titre, children }: { titre: string; children: ReactNode }) {
   return (
     <section className="bg-card border border-border rounded-sm p-4">
       <h3
-        className="text-[10px] font-semibold tracking-widest uppercase text-muted-foreground mb-3 pb-2 border-b border-border"
+        className="text-[11px] font-semibold tracking-widest uppercase text-muted-foreground mb-3 pb-2 border-b border-border"
         style={{ fontFamily: "var(--font-body)" }}
       >
         {titre}
@@ -130,7 +129,7 @@ function RailCard({ titre, children }: { titre: string; children: ReactNode }) {
 }
 
 function LeftRail({ articles }: { articles: RailArticle[] }) {
-  const menaces = articles.filter((a) => a.categorie && CATEGORIES_MENACES.includes(a.categorie)).slice(0, 4);
+  const menaces = menacesRecentes(articles);
   const reunion = articles.filter((a) => a.categorie === "reunion").slice(0, 3);
 
   return (
@@ -158,16 +157,12 @@ function RightRail({ articles, total }: { articles: RailArticle[]; total: number
     if (a.categorie) compte.set(a.categorie, (compte.get(a.categorie) ?? 0) + 1);
   }
   const categories = CATEGORIES_CYBER.filter((c) => compte.has(c.slug));
-  const enContinu = articles.slice(0, 5);
-  const mieuxNotes = [...articles]
-    .filter((a) => typeof a.score === "number")
-    .sort((x, y) => (y.score ?? 0) - (x.score ?? 0))
-    .slice(0, 4);
+  // « En continu » ne répète pas les articles déjà affichés dans « Radar » (colonne de gauche).
+  const dejaAGauche = new Set(menacesRecentes(articles).map((a) => a.id));
+  const enContinu = articles.filter((a) => !dejaAGauche.has(a.id)).slice(0, 6);
 
   const il30j = Date.now() - 30 * 86_400_000;
   const ceMois = articles.filter((a) => new Date(a.date_publication).getTime() >= il30j).length;
-  const notes = articles.filter((a) => typeof a.score === "number");
-  const moyenne = notes.length ? notes.reduce((t, a) => t + (a.score ?? 0), 0) / notes.length : null;
 
   return (
     <div className="space-y-6">
@@ -175,22 +170,17 @@ function RightRail({ articles, total }: { articles: RailArticle[]; total: number
         <ListeArticles articles={enContinu} vide="Aucun article pour le moment." />
       </RailCard>
 
-      <RailCard titre="Mieux notés">
-        <ListeArticles articles={mieuxNotes} vide="Pas encore de notes." score />
-      </RailCard>
-
       <RailCard titre="Le Fil en chiffres">
-        <dl className="grid grid-cols-3 gap-2 text-center" style={{ fontFamily: "var(--font-body)" }}>
+        <dl className="grid grid-cols-2 gap-2 text-center" style={{ fontFamily: "var(--font-body)" }}>
           {[
             { v: String(total), l: "articles" },
             { v: String(ceMois), l: "ce mois-ci" },
-            { v: moyenne !== null ? moyenne.toFixed(1) : "–", l: "note moy." },
           ].map((s) => (
             <div key={s.l}>
               <dd className="text-xl font-bold text-foreground tabular-nums" style={{ fontFamily: "var(--font-display)" }}>
                 {s.v}
               </dd>
-              <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">{s.l}</dt>
+              <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{s.l}</dt>
             </div>
           ))}
         </dl>

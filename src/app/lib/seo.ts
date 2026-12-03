@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { texteBrut } from "./texte";
 
 export const SITE_URL = "https://lefildulord.vercel.app";
 export const SITE_NAME = "Le Fil du Lord";
@@ -58,7 +59,7 @@ function setJsonLd(data: Record<string, unknown> | null) {
 
 /** Texte brut court, adapté à une meta description. */
 export function extrait(contenu: string, max = 155): string {
-  const propre = contenu.replace(/\s+/g, " ").trim();
+  const propre = texteBrut(contenu);
   return propre.length > max ? propre.slice(0, max - 1).trimEnd() + "…" : propre;
 }
 
